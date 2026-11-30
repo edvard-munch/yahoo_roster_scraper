@@ -29,10 +29,16 @@
       <option value="current">Current week</option>
       <option value="next">Next week — plan ahead</option>
     </select>
-    <label for="start">Schedule start date (optional)</label>
-    <input id="start" name="start_date_override" type="date">
-    <p>Leave blank for today's remaining games (Current) or the full next matchup
-       (Next). An override for Next must fall within that matchup's dates.</p>
+    <label for="date-mode">Schedule dates</label>
+    <select id="date-mode">
+      <option value="auto">Automatic</option>
+      <option value="manual">Manual start date</option>
+    </select>
+    <label for="start">Manual start date</label>
+    <input id="start" name="start_date_override" type="date" disabled>
+    <p>Automatic uses today's remaining games (Current) or the full next Yahoo
+       matchup (Next), recalculated on every run. Manual dates for Next must fall
+       within that matchup's dates. Changing matchup week resets dates to Automatic.</p>
     <p>Next uses current rosters and player averages. The MATCHUPS header shows
        the verified Yahoo week and dates. Running replaces this sheet's stats tabs.</p>
     <button id="save" type="button">Save settings</button>
@@ -54,6 +60,9 @@
       document.getElementById('run').disabled = busy || backendRunning;
       document.getElementById('save').disabled = busy || backendRunning;
       for (const control of form.querySelectorAll('input, select')) control.disabled = busy;
+      const manualDate = document.getElementById('date-mode').value === 'manual';
+      document.getElementById('start').disabled = busy || !manualDate;
+      document.getElementById('start').required = manualDate;
     }
     function message(text, failed) {
       const box = document.getElementById('message');
@@ -65,6 +74,7 @@
         document.getElementById('league').value = state.league_id || '';
         document.getElementById('season').value = state.season || '';
         document.getElementById('start').value = state.start_date_override || '';
+        document.getElementById('date-mode').value = state.start_date_override ? 'manual' : 'auto';
         document.getElementById('week').value = state.matchup_week || 'current';
       }
       backendRunning = state.run_status === 'running' || state.github_dispatch_pending;
@@ -96,7 +106,8 @@
       return {
         league_id: document.getElementById('league').value,
         season: document.getElementById('season').value,
-        start_date_override: document.getElementById('start').value,
+        start_date_override: document.getElementById('date-mode').value === 'manual'
+          ? document.getElementById('start').value : '',
         matchup_week: document.getElementById('week').value,
       };
     }
@@ -124,6 +135,12 @@
       }).withFailureHandler(fail).runFromSidebar(settings);
     });
     document.getElementById('refresh').addEventListener('click', () => refreshStatus(false));
+    document.getElementById('date-mode').addEventListener('change', updateButtons);
+    document.getElementById('week').addEventListener('change', () => {
+      document.getElementById('date-mode').value = 'auto';
+      document.getElementById('start').value = '';
+      updateButtons();
+    });
     busy = true; updateButtons();
     google.script.run.withSuccessHandler(state => {
       busy = false; renderState(state, true);

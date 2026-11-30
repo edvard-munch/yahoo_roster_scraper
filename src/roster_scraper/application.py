@@ -119,7 +119,9 @@ def run_scrape(config, prepared_league, matchups_context, dependencies, stats_si
                 and not start_date <= config.start_date_override <= end_date
             ):
                 raise ValueError(
-                    "For next week, schedule start date must be within the selected matchup dates"
+                    f"Next matchup dates are {start_date} to {end_date}. "
+                    "Choose Automatic schedule dates (or clear start_date_override), "
+                    "or select a manual start date within that range."
                 )
             matchup_links, team_links = selection.matchup_links, selection.team_links
             matchups_context = replace(

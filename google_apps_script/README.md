@@ -60,8 +60,12 @@ Sharing rules in your Workspace organization may still prevent that operation.
 - **Matchup week**: Current (default) or Next. Next loads Yahoo's next matchup
   pairings and verified date range, even while the current week is in progress.
   It requires an in-progress season and published pairings for both teams.
-- **Schedule start date**: leave blank for today in Current mode, or for the full
-  next matchup in Next mode. A Next override must be within its verified dates.
+- **Schedule dates**: Automatic uses today in Current mode, or the full verified
+  next matchup in Next mode, recalculated on every run. Manual start date enables
+  the date picker; a Next override must be within its verified dates. Changing
+  matchup week resets dates to Automatic so a saved override cannot carry over
+  from the other week. Existing saved dates appear as Manual; choose Automatic
+  and save once to clear a stale override.
 - **Save settings** writes only those four configuration fields; existing league
   name, timestamps, status, errors, and unknown keys remain intact.
 - **Run scraper** saves settings and sends the active spreadsheet ID to the

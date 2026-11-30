@@ -452,15 +452,15 @@ test('invalid or preseason next week settings fail before saving or dispatching'
 test('sidebar loads saved week and sends a changed selection on run', () => {
   const html = fs.readFileSync(path.join(__dirname, '../google_apps_script/Sidebar.html'), 'utf8');
   const elements = {};
-  for (const id of ['settings', 'league', 'season', 'week', 'start', 'run', 'save', 'refresh', 'message', 'status', 'actions']) {
+  for (const id of ['settings', 'league', 'season', 'week', 'date-mode', 'start', 'run', 'save', 'refresh', 'message', 'status', 'actions']) {
     elements[id] = {value: '', listeners: {}, addEventListener(event, callback) {
       this.listeners[event] = callback;
     }};
   }
   elements.settings.reportValidity = () => true;
-  elements.settings.querySelectorAll = () => ['league', 'season', 'week', 'start'].map(id => elements[id]);
+  elements.settings.querySelectorAll = () => ['league', 'season', 'week', 'date-mode', 'start'].map(id => elements[id]);
   const state = {league_id: '101', season: 'in_season', matchup_week: 'next',
-    run_status: 'complete', github_dispatch_pending: false};
+    run_status: 'complete', github_dispatch_pending: false, start_date_override: '2026-11-30'};
   let submitted;
   const runner = {
     withSuccessHandler(callback) { this.success = callback; return this; },
@@ -475,9 +475,32 @@ test('sidebar loads saved week and sends a changed selection on run', () => {
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context);
   assert.equal(elements.week.value, 'next');
   assert(elements.status.textContent.includes('Matchup week setting: next'));
+  assert.equal(elements['date-mode'].value, 'manual');
   elements.week.value = 'current';
+  elements.week.listeners.change();
+  assert.equal(elements['date-mode'].value, 'auto');
+  assert.equal(elements.start.disabled, true);
+  assert.equal(elements.start.required, false);
   elements.settings.listeners.submit({preventDefault() {}});
   assert.equal(submitted.matchup_week, 'current');
   assert.equal(submitted.league_id, '101');
+  assert.equal(submitted.start_date_override, '');
   assert.equal(elements.run.disabled, false);
+  elements.week.value = 'next';
+  elements.week.listeners.change();
+  elements.settings.listeners.submit({preventDefault() {}});
+  assert.equal(submitted.matchup_week, 'next');
+  assert.equal(submitted.start_date_override, '');
+  elements['date-mode'].value = 'manual';
+  elements['date-mode'].listeners.change();
+  assert.equal(elements.start.disabled, false);
+  assert.equal(elements.start.required, true);
+  elements.start.value = '2026-12-08';
+  elements.settings.listeners.submit({preventDefault() {}});
+  assert.equal(submitted.start_date_override, '2026-12-08');
+  elements['date-mode'].value = 'auto';
+  elements['date-mode'].listeners.change();
+  // Automatic must ignore even a retained date in the disabled picker.
+  elements.settings.listeners.submit({preventDefault() {}});
+  assert.equal(submitted.start_date_override, '');
 });
