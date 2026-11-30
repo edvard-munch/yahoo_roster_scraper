@@ -331,3 +331,34 @@ def test_prompt_season_mode_returns_selected_mode(monkeypatch):
 def test_build_avg_stats_page_adds_last_season_when_just_started():
     assert cli.build_avg_stats_page(True) == {"stat1": "AS", "stat2": "AS_2025"}
     assert cli.build_avg_stats_page(False) == {"stat1": "AS"}
+
+
+def test_prompt_matchup_week_defaults_and_retries(monkeypatch, capsys):
+    values = iter(["bad", "2"])
+    monkeypatch.setattr("builtins.input", lambda *_: next(values))
+    season = terminal_cli.application.SEASON_MODES_BY_NAME["in_season"]
+    assert terminal_cli.prompt_matchup_week(season) == "next"
+    assert terminal_cli.INCORRECT_CHOICE_MESSAGE in capsys.readouterr().out
+    monkeypatch.setattr("builtins.input", lambda *_: "")
+    assert terminal_cli.prompt_matchup_week(season) == "current"
+
+
+def test_preseason_does_not_prompt_for_future_matchups(monkeypatch):
+    monkeypatch.setattr(
+        "builtins.input", lambda *_: (_ for _ in ()).throw(AssertionError("No prompt expected"))
+    )
+    assert (
+        terminal_cli.prompt_matchup_week(terminal_cli.application.SEASON_MODES_BY_NAME["preseason"])
+        == "current"
+    )
+
+
+def test_cli_google_config_persists_next_week_selection():
+    config = terminal_cli.build_google_league_config(
+        "101",
+        bs4.BeautifulSoup("<title>League</title>", "lxml"),
+        terminal_cli.application.SEASON_MODES_BY_NAME["in_season"],
+        None,
+        "next",
+    )
+    assert config.matchup_week == "next"

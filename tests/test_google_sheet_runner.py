@@ -335,3 +335,38 @@ def test_runner_uses_config_timezone_for_start_timestamp(monkeypatch):
 
     assert timezone_calls == ["Europe/Moscow"]
     assert sheet_config.league_config.run_started_at == "2026-10-13T14:33:49+03:00"
+
+
+def test_next_week_unavailable_records_failure_without_publishing_stats(monkeypatch):
+    from roster_scraper.services import matchup_week
+
+    league_config = league_sheet_config.LeagueConfig(
+        league_id="101",
+        season="in_season",
+        matchup_week="next",
+    )
+    config = sheet_run_config.build_sheet_run_config(league_config, "1")
+    status_writes = capture_status_writes(monkeypatch)
+    monkeypatch.setattr(sheet_run_config, "load_sheet_run_config", lambda *a: config)
+    monkeypatch.setattr(
+        application,
+        "prepare_league",
+        lambda *a, **kw: application.PreparedLeague(
+            None,
+            (["https://example.com/matchup?week=10"], ["team"]),
+            [],
+        ),
+    )
+    sink = SimpleNamespace(close=lambda: pytest.fail("Must not publish stats on failure"))
+    monkeypatch.setattr(google_sheet_runner.stats_sinks, "GoogleSheetsStatsSink", lambda *a: sink)
+
+    def unavailable(*args, **kwargs):
+        raise matchup_week.MatchupWeekUnavailable("Yahoo has not published week 11")
+
+    monkeypatch.setattr(matchup_week, "resolve_next_matchups", unavailable)
+    dependencies = SimpleNamespace(xlsx_format="1", parse_full_page=None, today=lambda: None)
+    with pytest.raises(matchup_week.MatchupWeekUnavailable, match="week 11"):
+        google_sheet_runner.run_google_sheet_scrape(object(), "sheet-123", dependencies, object())
+    assert [item["status"] for item in status_writes] == ["running", "failed"]
+    assert "week 11" in status_writes[-1]["last_error"]
+    assert league_config.last_run is None

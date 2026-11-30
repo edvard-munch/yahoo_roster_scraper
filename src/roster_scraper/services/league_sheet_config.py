@@ -11,6 +11,7 @@ LEAGUE_ID_KEY = "league_id"
 LEAGUE_NAME_KEY = "league_name"
 SEASON_KEY = "season"
 START_DATE_OVERRIDE_KEY = "start_date_override"
+MATCHUP_WEEK_KEY = "matchup_week"
 LAST_RUN_KEY = "last_run"
 TIMEZONE_KEY = "timezone"
 RUN_STATUS_KEY = "run_status"
@@ -34,6 +35,7 @@ class LeagueConfig:
     run_started_at: str | None = None
     last_error: str | None = None
     extras: dict[str, str] = field(default_factory=dict)
+    matchup_week: str = "current"
 
 
 def config_to_rows(config):
@@ -42,6 +44,7 @@ def config_to_rows(config):
         [LEAGUE_NAME_KEY, config.league_name],
         [SEASON_KEY, config.season],
         [START_DATE_OVERRIDE_KEY, config.start_date_override or ""],
+        [MATCHUP_WEEK_KEY, config.matchup_week],
         [LAST_RUN_KEY, config.last_run or ""],
         [TIMEZONE_KEY, config.timezone],
         [RUN_STATUS_KEY, config.run_status or ""],
@@ -72,6 +75,8 @@ def config_from_rows(rows):
             config.season = value
         elif key == START_DATE_OVERRIDE_KEY:
             config.start_date_override = value or None
+        elif key == MATCHUP_WEEK_KEY:
+            config.matchup_week = value or "current"
         elif key == LAST_RUN_KEY:
             config.last_run = value or None
         elif key == TIMEZONE_KEY:

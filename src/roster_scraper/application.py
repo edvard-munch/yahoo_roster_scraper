@@ -1,7 +1,9 @@
 import datetime
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
+
+from .services import matchup_week
 
 
 MATCHUP_RANGE_DETECTED_MESSAGE = "Detected matchup range: {} -> {} ({} days)"
@@ -32,6 +34,7 @@ class ScrapeConfig:
     season_mode: SeasonMode
     output_format: str
     start_date_override: datetime.date | None = None
+    matchup_week: str = "current"
 
 
 @dataclass
@@ -90,6 +93,10 @@ def prepare_league(league_id, season_mode, proxies, dependencies, current_proxy=
 def run_scrape(config, prepared_league, matchups_context, dependencies, stats_sink=None):
     matchup_links, team_links = prepared_league.links
     current_proxy = prepared_league.current_proxy
+    if config.matchup_week not in ("current", "next"):
+        raise ValueError("Matchup week must be current or next")
+    if config.matchup_week == "next" and config.output_format != dependencies.xlsx_format:
+        raise ValueError("Next matchup week requires full stats output")
 
     if config.output_format == dependencies.xlsx_format:
         if stats_sink is None:
@@ -97,7 +104,31 @@ def run_scrape(config, prepared_league, matchups_context, dependencies, stats_si
 
         start_date = None
         end_date = None
-        if matchup_links:
+        if config.matchup_week == "next":
+            selection, current_proxy = matchup_week.resolve_next_matchups(
+                config.league_id,
+                matchup_links,
+                prepared_league.proxies,
+                current_proxy,
+                parse_full_page=dependencies.parse_full_page,
+                today=dependencies.today(),
+            )
+            start_date, end_date = selection.start_date, selection.end_date
+            if (
+                config.start_date_override
+                and not start_date <= config.start_date_override <= end_date
+            ):
+                raise ValueError(
+                    "For next week, schedule start date must be within the selected matchup dates"
+                )
+            matchup_links, team_links = selection.matchup_links, selection.team_links
+            matchups_context = replace(
+                matchups_context,
+                selection=selection,
+                projection_start_date=config.start_date_override or start_date,
+            )
+            print(f"Next matchup: Yahoo week {selection.week}, {start_date} -> {end_date}")
+        elif matchup_links:
             matchup_date_range, current_proxy = dependencies.get_matchup_date_range(
                 matchup_links[0],
                 prepared_league.proxies,

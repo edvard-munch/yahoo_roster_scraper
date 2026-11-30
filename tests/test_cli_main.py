@@ -1,5 +1,6 @@
 import bs4
 import datetime
+import pytest
 
 from roster_scraper import cli, runtime
 from roster_scraper.services import yahoo_scraper
@@ -190,7 +191,7 @@ def test_main_xlsx_uses_season_start_avg_stats_when_enabled(monkeypatch):
             cli.FULL_STATS_OUTPUT_CHOICES["xlsx"],
         ]
     )
-    inputs = iter(["19715", ""])
+    inputs = iter(["19715", "", ""])
     process_calls = []
     opened_files = []
 
@@ -254,7 +255,7 @@ def test_main_reuses_working_proxy_across_xlsx_steps(monkeypatch):
             cli.FULL_STATS_OUTPUT_CHOICES["xlsx"],
         ]
     )
-    inputs = iter(["19715", ""])
+    inputs = iter(["19715", "", ""])
     parse_calls = []
     schedule_calls = []
     process_calls = []
@@ -330,7 +331,7 @@ def test_main_passes_schedule_start_date_override_to_schedule_scraper(monkeypatc
             cli.FULL_STATS_OUTPUT_CHOICES["xlsx"],
         ]
     )
-    inputs = iter(["19715", "2026-10-02"])
+    inputs = iter(["19715", "", "2026-10-02"])
     override_date = datetime.date(2026, 10, 2)
     schedule_calls = []
 
@@ -392,7 +393,7 @@ def test_main_uses_matchup_date_range_for_longer_than_week_xlsx(monkeypatch):
             cli.FULL_STATS_OUTPUT_CHOICES["xlsx"],
         ]
     )
-    inputs = iter(["19715", ""])
+    inputs = iter(["19715", "", ""])
     schedule_calls = []
 
     workbook = type(
@@ -467,7 +468,7 @@ def test_main_falls_back_to_weekly_schedule_when_matchup_range_not_detected(monk
             cli.FULL_STATS_OUTPUT_CHOICES["xlsx"],
         ]
     )
-    inputs = iter(["19715", ""])
+    inputs = iter(["19715", "", ""])
     schedule_calls = []
 
     workbook = type(
@@ -582,8 +583,9 @@ def test_build_google_league_config_uses_cli_values():
     )
 
 
+@pytest.mark.parametrize("week_input,week", [("", "current"), ("2", "next")])
 def test_main_full_stats_google_sheets_resolves_spreadsheet_and_uses_google_sink(
-    monkeypatch, capsys
+    monkeypatch, capsys, week_input, week
 ):
     validate_results = iter(
         [
@@ -593,7 +595,7 @@ def test_main_full_stats_google_sheets_resolves_spreadsheet_and_uses_google_sink
             cli.FULL_STATS_OUTPUT_CHOICES["google_sheets"],
         ]
     )
-    inputs = iter(["11249", ""])
+    inputs = iter(["11249", week_input, ""])
     league_soup = bs4.BeautifulSoup(
         "<html><head><title>FNH 26-27 | Fantasy Hockey</title></head></html>",
         "lxml",
@@ -674,6 +676,21 @@ def test_main_full_stats_google_sheets_resolves_spreadsheet_and_uses_google_sink
         lambda filename: (_ for _ in ()).throw(AssertionError("local file should not be opened")),
     )
 
+    if week == "next":
+        from roster_scraper.services import matchup_week
+
+        selection = matchup_week.MatchupSelection(
+            11,
+            datetime.date(2026, 12, 7),
+            datetime.date(2026, 12, 13),
+            ["https://example.com/matchup?week=11"],
+            ["/team/1"],
+        )
+        monkeypatch.setattr(
+            cli.application.matchup_week,
+            "resolve_next_matchups",
+            lambda *args, **kwargs: (selection, None),
+        )
     cli.main()
 
     assert len(resolver_calls) == 1
@@ -681,6 +698,7 @@ def test_main_full_stats_google_sheets_resolves_spreadsheet_and_uses_google_sink
     assert config.league_id == "11249"
     assert config.league_name == "FNH 26-27"
     assert config.season == "in_season"
+    assert config.matchup_week == week
     assert config.start_date_override is None
     assert sink_calls == [(sheets_service, "sheet-123", config)]
     assert process_calls[0][0][0] == ("context", sink)

@@ -53,12 +53,17 @@ def build_sheet_run_config(config, full_stats_format):
 
     if not full_stats_format:
         raise SheetConfigError("Full stats output format is required")
+    if config.matchup_week not in ("current", "next"):
+        raise SheetConfigError("_config matchup_week must be current or next")
+    if config.matchup_week == "next" and not season_mode.in_progress:
+        raise SheetConfigError("Next matchup week requires an in-progress season")
 
     scrape_config = application.ScrapeConfig(
         league_id=config.league_id,
         season_mode=season_mode,
         output_format=full_stats_format,
         start_date_override=parse_start_date_override(config.start_date_override),
+        matchup_week=config.matchup_week,
     )
     return SheetRunConfig(scrape_config=scrape_config, league_config=config)
 
