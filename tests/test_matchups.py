@@ -1,8 +1,11 @@
 from types import SimpleNamespace
+import copy
+import datetime
 
 import bs4
+import pytest
 
-from roster_scraper.services import matchups
+from roster_scraper.services import matchups, matchup_week
 
 
 def _build_soup(value_g="1", value_a="2"):
@@ -178,3 +181,77 @@ def test_process_matchups_skips_missing_table_and_continues(monkeypatch):
     )
     data_rows = [row for row in rows if row and row[0] == "Team A"]
     assert data_rows[0][:3] == ["Team A", 13.0, 24.0]
+
+
+def future_soup(week=11):
+    soup = _build_soup("100", "200")
+    other_team = copy.copy(soup.select("tbody tr")[0])
+    other_team.span.string = "Team B"
+    soup.tbody.append(other_team)
+    soup.body.append(
+        bs4.BeautifulSoup(
+            f'<select><option selected value="?week={week}">Week {week}</option></select>'
+            + "".join(
+                f'<a href="?week={week}&date=2026-12-{day:02d}">Day</a>' for day in range(7, 14)
+            ),
+            "lxml",
+        )
+    )
+    return soup
+
+
+def future_context(soup):
+    context = _build_context(lambda *a, **kw: (soup, None))
+    context.selection = matchup_week.MatchupSelection(
+        11,
+        datetime.date(2026, 12, 7),
+        datetime.date(2026, 12, 13),
+        ["future"],
+        ["a", "b"],
+    )
+    return context
+
+
+def test_future_matchups_ignore_actual_scores_and_align_projections_by_category():
+    context = future_context(future_soup())
+    rows, _ = matchups.process_matchups(
+        context,
+        ["https://example.com/matchup?week=11"],
+        {
+            "Team A": {"A": 20, "G": 10},
+            "Team B": {"G": 5, "A": 7},
+        },
+        [],
+    )
+    assert "2026-12-07 to 2026-12-13" in rows[0][0]
+    assert ["Team A", 10, 20] in rows
+    assert ["Team B", 5, 7] in rows
+
+
+def test_future_matchups_leave_unsupported_categories_blank():
+    soup = future_soup()
+    soup.thead.append(bs4.BeautifulSoup("<th>SV%</th>", "lxml").th)
+    rows, _ = matchups.process_matchups(
+        future_context(soup),
+        ["https://example.com/matchup?week=11"],
+        {
+            "Team A": {"G": 0, "A": 0},
+            "Team B": {"G": 1, "A": 1},
+        },
+        [],
+    )
+    assert ["Team A", 0, 0, ""] in rows
+
+
+@pytest.mark.parametrize("problem", ["wrong_week", "missing_roster", "missing_table"])
+def test_future_matchups_fail_instead_of_writing_wrong_or_partial_results(problem):
+    soup = future_soup(10 if problem == "wrong_week" else 11)
+    if problem == "missing_table":
+        soup.table.decompose()
+    totals = {"Team A": {"G": 10}, "Team B": {"G": 5}}
+    if problem == "missing_roster":
+        totals.pop("Team B")
+    with pytest.raises(matchup_week.MatchupWeekUnavailable):
+        matchups.process_matchups(
+            future_context(soup), ["https://example.com/matchup?week=11"], totals, []
+        )

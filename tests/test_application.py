@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
 import bs4
+import pytest
 
 from roster_scraper import application
+from roster_scraper import runtime
+from roster_scraper.services import matchup_week
 
 
 class StatsSinkSpy:
@@ -138,3 +141,90 @@ def test_run_scrape_non_stats_does_not_require_sink():
     assert process_calls[0][0][1] == ["team"]
     assert process_calls[0][0][3] == "2"
     assert process_calls[0][0][4] == {"stat1": "R"}
+
+
+@pytest.mark.parametrize("days", [7, 14])
+def test_next_week_uses_selected_pairings_full_dates_and_future_context(monkeypatch, days):
+    start = application.datetime.date(2026, 12, 7)
+    end = start + application.datetime.timedelta(days=days - 1)
+    selection = matchup_week.MatchupSelection(11, start, end, ["next-matchup"], ["next-team"])
+    monkeypatch.setattr(
+        application.matchup_week,
+        "resolve_next_matchups",
+        lambda *a, **kw: (selection, "next-proxy"),
+    )
+    schedule_calls, context_calls, process_calls = [], [], []
+    dependencies = build_dependencies(
+        get_matchup_date_range=lambda *a, **kw: pytest.fail(
+            "Current matchup dates must not be used"
+        ),
+        get_schedule=lambda **kw: schedule_calls.append(kw) or ({}, None),
+        build_roster_context=lambda *args: context_calls.append(args) or "context",
+        process_links=lambda *args, **kw: process_calls.append((args, kw)),
+    )
+    prepared = application.PreparedLeague(None, (["current-matchup"], ["current-team"]), [])
+    config = application.ScrapeConfig(
+        "101", application.SEASON_MODES_BY_NAME["in_season"], "1", matchup_week="next"
+    )
+    sink = StatsSinkSpy()
+    original_context = runtime.build_default_matchups_context()
+    application.run_scrape(config, prepared, original_context, dependencies, sink)
+    assert schedule_calls == [{"start_date": start, "end_date": end, "start_date_override": None}]
+    assert context_calls[0][1].selection == selection
+    assert original_context.selection is None
+    assert process_calls[0][0][1] == ["next-team"]
+    assert process_calls[0][0][5] == ["next-matchup"]
+    assert process_calls[0][1]["proxy"] == "next-proxy"
+    assert sink.closed
+
+
+@pytest.mark.parametrize(
+    "override", [application.datetime.date(2026, 12, 6), application.datetime.date(2026, 12, 14)]
+)
+def test_next_week_rejects_date_override_outside_matchup_before_output(monkeypatch, override):
+    selection = matchup_week.MatchupSelection(
+        11,
+        application.datetime.date(2026, 12, 7),
+        application.datetime.date(2026, 12, 13),
+        ["next"],
+        ["team"],
+    )
+    monkeypatch.setattr(
+        application.matchup_week, "resolve_next_matchups", lambda *a, **kw: (selection, None)
+    )
+    dependencies = build_dependencies(
+        get_schedule=lambda **kw: pytest.fail("No schedule request expected")
+    )
+    config = application.ScrapeConfig(
+        "101", application.SEASON_MODES_BY_NAME["in_season"], "1", override, "next"
+    )
+    sink = StatsSinkSpy()
+    with pytest.raises(ValueError, match="within"):
+        application.run_scrape(
+            config,
+            application.PreparedLeague(None, (["current"], ["team"]), []),
+            runtime.build_default_matchups_context(),
+            dependencies,
+            sink,
+        )
+    assert not sink.closed
+
+
+def test_next_week_discovery_failure_does_not_publish_output(monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise matchup_week.MatchupWeekUnavailable("Not published")
+
+    monkeypatch.setattr(application.matchup_week, "resolve_next_matchups", unavailable)
+    config = application.ScrapeConfig(
+        "101", application.SEASON_MODES_BY_NAME["in_season"], "1", matchup_week="next"
+    )
+    sink = StatsSinkSpy()
+    with pytest.raises(matchup_week.MatchupWeekUnavailable):
+        application.run_scrape(
+            config,
+            application.PreparedLeague(None, (["current"], ["team"]), []),
+            runtime.build_default_matchups_context(),
+            build_dependencies(),
+            sink,
+        )
+    assert not sink.closed
