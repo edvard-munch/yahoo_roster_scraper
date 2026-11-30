@@ -42,8 +42,10 @@ SEASON_MODE_MESSAGE = (
 )
 INPUT_LEAGUE_ID_MESSAGE = "Input league's ID:\n"
 INPUT_SCHEDULE_START_DATE_MESSAGE = (
-    "Input schedule start date override YYYY-MM-DD (Enter for today; use tomorrow to skip today):\n"
+    "Input schedule start date override YYYY-MM-DD "
+    "(Enter for the selected week's default; current week starts today):\n"
 )
+INPUT_MATCHUP_WEEK_MESSAGE = "Matchup week: Enter or 1 for current, 2 for next:\n"
 SCHEDULE_START_DATE_FORMAT = "%Y-%m-%d"
 SCHEDULE_START_DATE_INVALID_MESSAGE = "Invalid date; expected YYYY-MM-DD. Please try again:\n"
 INCORRECT_CHOICE_MESSAGE = "Please select a correct option"
@@ -92,12 +94,15 @@ def get_league_name(soup):
     return soup.title.get_text(strip=True).split("|", 1)[0].strip()
 
 
-def build_google_league_config(league_id, league_soup, season_mode, start_date_override):
+def build_google_league_config(
+    league_id, league_soup, season_mode, start_date_override, matchup_week="current"
+):
     return league_sheet_config.LeagueConfig(
         league_id=league_id,
         league_name=get_league_name(league_soup),
         season=SEASON_MODE_NAMES[season_mode],
         start_date_override=start_date_override.isoformat() if start_date_override else None,
+        matchup_week=matchup_week,
     )
 
 
@@ -116,6 +121,16 @@ def prompt_schedule_start_date_override():
 
         print(SCHEDULE_START_DATE_OVERRIDE_MESSAGE.format(parsed_date))
         return parsed_date
+
+
+def prompt_matchup_week(season_mode):
+    if not season_mode.in_progress:
+        return "current"
+    while True:
+        value = input(INPUT_MATCHUP_WEEK_MESSAGE).strip()
+        if value in ("", "1", "2"):
+            return "next" if value == "2" else "current"
+        print(INCORRECT_CHOICE_MESSAGE)
 
 
 def main():
@@ -151,8 +166,10 @@ def main():
 
     full_stats_output = None
     start_date_override = None
+    matchup_week = "current"
     if choice == FORMAT_CHOICES["xlsx"]:
         full_stats_output = prompt_full_stats_output()
+        matchup_week = prompt_matchup_week(season_mode)
         start_date_override = prompt_schedule_start_date_override()
 
     matchups_context = scraper_runtime.build_default_matchups_context()
@@ -176,6 +193,7 @@ def main():
             prepared_league.soup,
             season_mode,
             start_date_override,
+            matchup_week,
         )
         spreadsheet_id = league_spreadsheets.resolve_league_spreadsheet(
             sheets_service,
@@ -198,6 +216,7 @@ def main():
         season_mode=season_mode,
         output_format=choice,
         start_date_override=start_date_override,
+        matchup_week=matchup_week,
     )
     application.run_scrape(
         config, prepared_league, matchups_context, scrape_dependencies, stats_sink

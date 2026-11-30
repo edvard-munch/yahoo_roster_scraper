@@ -57,13 +57,35 @@ Sharing rules in your Workspace organization may still prevent that operation.
 
 - **League ID**: numeric Yahoo league ID.
 - **Season**: preseason/offseason, just started, or in-season.
-- **Schedule start date**: leave blank for today, or select tomorrow to skip today.
-- **Save settings** writes only those three configuration fields; existing league
+- **Matchup week**: Current (default) or Next. Next loads Yahoo's next matchup
+  pairings and verified date range, even while the current week is in progress.
+  It requires an in-progress season and published pairings for both teams.
+- **Schedule start date**: leave blank for today in Current mode, or for the full
+  next matchup in Next mode. A Next override must be within its verified dates.
+- **Save settings** writes only those four configuration fields; existing league
   name, timestamps, status, errors, and unknown keys remain intact.
 - **Run scraper** saves settings and sends the active spreadsheet ID to the
   selected provider. No league/config values or Google credentials are included
   in the payload; authorization credentials are sent only in the HTTPS header.
   Output is always this spreadsheet. Backend ADC selects the Google identity.
+
+The new `_config.matchup_week` value is `current` or `next`; missing/blank values
+retain the old Current behavior. Next uses current rosters and per-game averages,
+with zero starting scores. Its MATCHUPS header identifies the Yahoo week, dates,
+and effective schedule start. Only supported skater categories are projected;
+goalie categories and other unsupported values remain blank. Current matchups
+continue to add existing scores to remaining-game projections.
+
+If Yahoo returns the current week, incomplete pairings/byes, missing dates, or
+unavailable future tables, the run fails with details in `_config.last_error`.
+It does not publish a partial next-week result or substitute current pairings.
+Successful runs replace the stats tabs in this spreadsheet; copy the spreadsheet
+first if you want to keep a separate current-week report.
+
+To enable this feature on an existing installation, update both `Code.gs` and
+`Sidebar.html`, save, and reload the spreadsheet. Update the Python backend too:
+push the new code to `master` for GitHub Actions, or rebuild/redeploy Cloud Run.
+No new Script Properties, OAuth scopes, or Google credentials are required.
 - Cloud Run waits for completion. GitHub returns **submitted, not completed**;
   use **Open GitHub Actions** to inspect the run/approve it if required, then
   **Refresh status** after Python starts.

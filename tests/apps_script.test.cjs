@@ -87,7 +87,8 @@ function fixture(rows = []) {
   };
 }
 
-const settings = {league_id: '12922', season: 'just_started', start_date_override: '2026-10-09'};
+const settings = {league_id: '12922', season: 'just_started', start_date_override: '2026-10-09',
+  matchup_week: 'current'};
 
 test('menu uses bound spreadsheet entrypoints', () => {
   const f = fixture();
@@ -137,7 +138,7 @@ test('missing config tab can be created without touching stats tabs', () => {
   const f = fixture(); f.missing();
   f.context.saveSettingsFromSidebar(settings);
   assert(f.events.some(e => Array.isArray(e) && e[0] === 'insert' && e[1] === '_config'));
-  assert.equal(f.rows().length, 4);
+  assert.equal(f.rows().length, 5);
 });
 
 test('duplicate config keys are rejected rather than changing only one copy', () => {
@@ -423,4 +424,60 @@ test('sidebar uses saved custom timezone rather than sheet timezone', () => {
   assert.equal(state.timezone, 'America/New_York');
   assert.equal(state.timezone_saved, true);
   assert(!f.context.statusMessage_(state).includes('not saved'));
+});
+
+test('legacy settings default to current and next week round trips through config', () => {
+  const f = fixture([['league_id', '101'], ['season', 'in_season']]);
+  assert.equal(f.context.getSidebarState().matchup_week, 'current');
+  const legacy = {...settings}; delete legacy.matchup_week;
+  assert.equal(f.context.validateSettings_(legacy).matchup_week, 'current');
+  const state = f.context.saveSettingsFromSidebar({...settings, matchup_week: 'next', start_date_override: ''});
+  assert.equal(state.matchup_week, 'next');
+  assert.deepEqual(f.rows().find(row => row[0] === 'matchup_week'), ['matchup_week', 'next']);
+  assert(f.context.statusMessage_(state).includes('Matchup week: next'));
+});
+
+test('invalid or preseason next week settings fail before saving or dispatching', () => {
+  for (const bad of [
+    {...settings, matchup_week: '11'}, {...settings, matchup_week: 'tomorrow'},
+    {...settings, matchup_week: 'next', season: 'preseason'},
+  ]) {
+    const f = fixture();
+    assert.throws(() => f.context.runFromSidebar(bad), /[Mm]atchup week/);
+    assert.deepEqual(f.rows(), []);
+    assert(!f.events.some(e => Array.isArray(e) && e[0] === 'fetch'));
+  }
+});
+
+test('sidebar loads saved week and sends a changed selection on run', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../google_apps_script/Sidebar.html'), 'utf8');
+  const elements = {};
+  for (const id of ['settings', 'league', 'season', 'week', 'start', 'run', 'save', 'refresh', 'message', 'status', 'actions']) {
+    elements[id] = {value: '', listeners: {}, addEventListener(event, callback) {
+      this.listeners[event] = callback;
+    }};
+  }
+  elements.settings.reportValidity = () => true;
+  elements.settings.querySelectorAll = () => ['league', 'season', 'week', 'start'].map(id => elements[id]);
+  const state = {league_id: '101', season: 'in_season', matchup_week: 'next',
+    run_status: 'complete', github_dispatch_pending: false};
+  let submitted;
+  const runner = {
+    withSuccessHandler(callback) { this.success = callback; return this; },
+    withFailureHandler() { return this; },
+    getSidebarState() { this.success(state); },
+    runFromSidebar(values) {
+      submitted = plain(values);
+      this.success({ok: true, message: 'Done', state: {...state, ...values}});
+    },
+  };
+  const context = vm.createContext({document: {getElementById: id => elements[id]}, google: {script: {run: runner}}});
+  vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1], context);
+  assert.equal(elements.week.value, 'next');
+  assert(elements.status.textContent.includes('Matchup week setting: next'));
+  elements.week.value = 'current';
+  elements.settings.listeners.submit({preventDefault() {}});
+  assert.equal(submitted.matchup_week, 'current');
+  assert.equal(submitted.league_id, '101');
+  assert.equal(elements.run.disabled, false);
 });

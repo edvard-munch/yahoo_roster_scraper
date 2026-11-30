@@ -131,3 +131,23 @@ def test_sheet_timezone_does_not_change_schedule_date_override():
 
     assert result.league_config.timezone == "America/New_York"
     assert result.scrape_config.start_date_override == datetime.date(2026, 10, 9)
+
+
+def test_next_week_config_reaches_scrape_request():
+    config = league_sheet_config.config_from_rows(
+        [
+            ["league_id", "101"],
+            ["season", "in_season"],
+            ["matchup_week", "next"],
+        ]
+    )
+    assert sheet_run_config.build_sheet_run_config(config, "1").scrape_config.matchup_week == "next"
+
+
+@pytest.mark.parametrize(
+    "week,season", [("tomorrow", "in_season"), ("11", "in_season"), ("next", "preseason")]
+)
+def test_invalid_matchup_selection_is_rejected(week, season):
+    config = league_sheet_config.LeagueConfig(league_id="101", season=season, matchup_week=week)
+    with pytest.raises(sheet_run_config.SheetConfigError):
+        sheet_run_config.build_sheet_run_config(config, "1")

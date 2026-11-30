@@ -168,6 +168,26 @@ service-account spreadsheet access, the Cloud Run template, and smoke tests.
 
 ## Run from a Google Sheet
 
+Full stats output supports **Current** and **Next** matchup weeks in both the
+interactive CLI and the Google Sheets sidebar. The CLI asks for the matchup week
+after selecting full stats output; Enter keeps Current. Next discovers Yahoo's
+next pairings and actual dates (including extended matchup periods), rather than
+assuming a Monday–Sunday week. Leave the start-date override blank for the whole
+future matchup; an override must be within that matchup's dates.
+
+Next projects supported skater categories using current rosters and player averages,
+starting from zero. It never adds current-week scores. Unsupported categories such
+as goalie ratios remain blank. The MATCHUPS header shows the selected Yahoo week,
+date range, and effective start. If Yahoo has not published complete future data,
+the run fails instead of substituting current matchups or writing partial stats.
+Simple roster/position exports continue to use their existing behavior.
+
+For non-interactive runs, set `_config.matchup_week` to `next`; missing or blank
+means `current`. It requires an in-progress season. Successful runs replace the
+spreadsheet's stats tabs, so use a copy if you want separate current/next reports.
+Update the Apps Script files and the deployed Python code together; see the
+[sidebar setup guide](google_apps_script/README.md#use-the-sidebar).
+
 Install the container-bound menu/sidebar using
 [the Apps Script instructions](google_apps_script/README.md). It edits the bound
 spreadsheet's `_config` and calls Cloud Run or dispatches GitHub Actions using

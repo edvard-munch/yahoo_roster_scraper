@@ -44,6 +44,7 @@ def test_config_round_trip_through_rows():
         run_status="complete",
         run_started_at="2026-10-02T17:20:00",
         last_error=None,
+        matchup_week="next",
     )
 
     rows = league_sheet_config.config_to_rows(config)
@@ -157,3 +158,8 @@ def test_timestamp_rejects_naive_source():
 
     with pytest.raises(ValueError, match="Timestamp source must include timezone"):
         league_sheet_config.build_last_run_timestamp(datetime.datetime(2026, 10, 13, 11))
+
+
+def test_legacy_matchup_week_defaults_to_current():
+    for rows in [[], [["matchup_week", ""]]]:
+        assert league_sheet_config.config_from_rows(rows).matchup_week == "current"

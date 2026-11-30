@@ -8,7 +8,7 @@ const DEFAULT_GITHUB_WORKFLOW = 'scrape-google-sheet.yml';
 const DEFAULT_GITHUB_REF = 'master';
 const GITHUB_PENDING_KEY = 'GITHUB_DISPATCH_PENDING';
 const SEASONS = ['preseason', 'just_started', 'in_season'];
-const EDITABLE_KEYS = ['league_id', 'season', 'start_date_override'];
+const EDITABLE_KEYS = ['league_id', 'season', 'start_date_override', 'matchup_week'];
 const DISPLAY_KEYS = [...EDITABLE_KEYS, 'league_name', 'timezone', 'run_status',
   'run_started_at', 'last_run', 'last_error'];
 
@@ -32,6 +32,7 @@ function getSidebarState() {
   DISPLAY_KEYS.forEach(key => { state[key] = config[key] || ''; });
   state.timezone_saved = Boolean(config.timezone);
   state.timezone = config.timezone || spreadsheet.getSpreadsheetTimeZone() || 'UTC';
+  state.matchup_week = config.matchup_week || 'current';
   const pending = getPendingGithubSubmission_(config);
   state.github_dispatch_pending = Boolean(pending);
   state.github_actions_url = pending ? pending.actionsUrl : '';
@@ -204,11 +205,18 @@ function validateSettings_(values) {
   const leagueId = String(values.league_id || '').trim();
   const season = String(values.season || '').trim();
   const startDate = String(values.start_date_override || '').trim();
+  const matchupWeek = String(values.matchup_week || 'current').trim();
   if (!/^[0-9]+$/.test(leagueId)) {
     throw new Error('League ID must contain ASCII digits.');
   }
   if (!SEASONS.includes(season)) {
     throw new Error('Choose preseason, just started, or in-season.');
+  }
+  if (!['current', 'next'].includes(matchupWeek)) {
+    throw new Error('Matchup week must be current or next.');
+  }
+  if (matchupWeek === 'next' && season === 'preseason') {
+    throw new Error('Next matchup week requires an in-progress season.');
   }
   if (startDate) {
     const date = new Date(startDate + 'T00:00:00Z');
@@ -219,7 +227,8 @@ function validateSettings_(values) {
       throw new Error('Schedule start date must be a valid YYYY-MM-DD date, or blank.');
     }
   }
-  return {league_id: leagueId, season: season, start_date_override: startDate};
+  return {league_id: leagueId, season: season, start_date_override: startDate,
+    matchup_week: matchupWeek};
 }
 
 function getBackendSettings_() {
@@ -354,6 +363,7 @@ function parseBackendResponse_(response) {
 function statusMessage_(state) {
   return (state.github_dispatch_pending ? 'GitHub submission pending; check Actions.\n' : '')
     + 'Status: ' + (state.run_status || 'not run')
+    + '\nMatchup week: ' + (state.matchup_week || 'current')
     + '\nTimezone: ' + (state.timezone || 'UTC')
     + (state.timezone_saved === false ? ' (not saved)' : '')
     + '\nStarted: ' + (state.run_started_at || '-')

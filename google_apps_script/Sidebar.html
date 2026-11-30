@@ -24,9 +24,17 @@
       <option value="just_started">Season just started</option>
       <option value="in_season">In-season</option>
     </select>
+    <label for="week">Matchup week</label>
+    <select id="week" name="matchup_week">
+      <option value="current">Current week</option>
+      <option value="next">Next week — plan ahead</option>
+    </select>
     <label for="start">Schedule start date (optional)</label>
     <input id="start" name="start_date_override" type="date">
-    <p>Leave blank for today. Select tomorrow to exclude today's games.</p>
+    <p>Leave blank for today's remaining games (Current) or the full next matchup
+       (Next). An override for Next must fall within that matchup's dates.</p>
+    <p>Next uses current rosters and player averages. The MATCHUPS header shows
+       the verified Yahoo week and dates. Running replaces this sheet's stats tabs.</p>
     <button id="save" type="button">Save settings</button>
     <button id="run" type="submit">Run scraper</button>
   </form>
@@ -57,12 +65,14 @@
         document.getElementById('league').value = state.league_id || '';
         document.getElementById('season').value = state.season || '';
         document.getElementById('start').value = state.start_date_override || '';
+        document.getElementById('week').value = state.matchup_week || 'current';
       }
       backendRunning = state.run_status === 'running' || state.github_dispatch_pending;
       document.getElementById('status').textContent =
         'League: ' + (state.league_name || state.league_id || '-')
         + (state.github_dispatch_pending ? '\nGitHub submission pending (not completed).' : '')
         + '\nStatus: ' + (state.run_status || 'not run')
+        + '\nMatchup week setting: ' + (state.matchup_week || 'current')
         + '\nTimezone: ' + (state.timezone || 'UTC')
         + (state.timezone_saved === false ? ' (not saved)' : '')
         + '\nStarted: ' + (state.run_started_at || '-')
@@ -87,6 +97,7 @@
         league_id: document.getElementById('league').value,
         season: document.getElementById('season').value,
         start_date_override: document.getElementById('start').value,
+        matchup_week: document.getElementById('week').value,
       };
     }
     function refreshStatus(populate) {
