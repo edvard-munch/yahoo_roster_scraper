@@ -90,6 +90,13 @@ def resolve_next_matchups(league_id, current_links, proxies, proxy=None, *, pars
 
     matchup_soup, proxy = parse_full_page(links[0], proxies, proxy)
     date_range = matchup_dates(matchup_soup, week)
-    if selected_week(matchup_soup) != week or not date_range or date_range[0] <= today:
+    if selected_week(matchup_soup) != week or not date_range:
         raise MatchupWeekUnavailable(f"Cannot verify the future date range for Yahoo week {week}.")
+    # Yahoo can still show the previous matchup during Monday's rollover.
+    # Its next week may start today, while all week and date checks still hold.
+    if date_range[0] < today:
+        raise MatchupWeekUnavailable(
+            f"Yahoo week {week} starts on {date_range[0]}, before today ({today}). "
+            "Yahoo may still be showing an older current matchup; retry after it updates."
+        )
     return MatchupSelection(week, *date_range, links, teams), proxy

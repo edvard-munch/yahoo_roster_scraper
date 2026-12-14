@@ -30,7 +30,7 @@ def matchup_page(week=11, start=datetime.date(2026, 12, 7), days=7):
     )
 
 
-def resolve(pages, current_week=10):
+def resolve(pages, current_week=10, today=datetime.date(2026, 11, 30)):
     calls = []
 
     def fetch(url, proxies, proxy):
@@ -43,7 +43,7 @@ def resolve(pages, current_week=10):
         ["proxy"],
         "initial",
         parse_full_page=fetch,
-        today=datetime.date(2026, 11, 30),
+        today=today,
     )
     return result, proxy, calls
 
@@ -79,7 +79,7 @@ def test_rejects_current_week_fallback_unpublished_or_bye_pairings(page):
     "page",
     [
         matchup_page(10),
-        matchup_page(start=datetime.date(2026, 11, 30)),
+        matchup_page(start=datetime.date(2026, 11, 29)),
         bs4.BeautifulSoup("<p>Dec 7 - 13</p>", "lxml"),
     ],
 )
@@ -96,6 +96,27 @@ def test_uses_actual_extended_week_dates_across_new_year():
         ]
     )
     assert result.end_date == datetime.date(2027, 1, 10)
+
+
+@pytest.mark.parametrize("today", [datetime.date(2026, 12, 13), datetime.date(2026, 12, 14)])
+def test_accepts_next_yahoo_week_starting_today_during_monday_rollover(today):
+    result, _, _ = resolve(
+        [league_page(12), matchup_page(12, start=datetime.date(2026, 12, 14))],
+        current_week=11,
+        today=today,
+    )
+    assert result.week == 12
+    assert result.start_date == datetime.date(2026, 12, 14)
+    assert result.end_date == datetime.date(2026, 12, 20)
+
+
+def test_rejects_next_yahoo_week_already_started_before_today():
+    with pytest.raises(matchup_week.MatchupWeekUnavailable, match="starts on 2026-12-14"):
+        resolve(
+            [league_page(12), matchup_page(12, start=datetime.date(2026, 12, 14))],
+            current_week=11,
+            today=datetime.date(2026, 12, 15),
+        )
 
 
 def test_rejects_missing_current_week_without_fetching():
